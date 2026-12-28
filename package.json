@@ -1,0 +1,21 @@
+{
+  "name": "openworld",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A stylised open-world 3D exploration game that runs in the browser on Android and desktop.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node tests/world.test.mjs && node tests/india.test.mjs && node tests/map.test.mjs",
+    "test:headless": "node tests/headless.test.mjs",
+    "test:all": "npm test && npm run test:headless"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.6"
+  }
+}
