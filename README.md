@@ -162,6 +162,20 @@ chahe tum 100 km door chali jao.
 - **Coastline:** outline ke segments ko classify karke nikala gaya — 10 km bahar point
   padosi country me gire to border, samundar me gire to coastline. Isse distance-to-sea
   sahi aata hai, jo monsoon ka base hai.
+- **Sadakें (roads):** [OpenStreetMap](https://www.openstreetmap.org/) ka national
+  highway network — 11,679 major + 1,507 primary + 978 secondary polylines,
+  84,763 points. RDP se simplify karke **415 kB gzipped**. Har 64 m chunk ek 1 km-cell
+  index se poochta hai ki kaunsi sadak usse guzarti hai, aur uspar ribbon bitha deta hai.
+- **Jheelें (lakes):** 46 asli jheel aur reservoir — Dal, Wular, Pangong Tso, Chilika,
+  Hussain Sagar... Terrain me unke liye **bowl carve** hota hai aur surface unke asli
+  elevation par rakha jaata hai (clamp ke saath, taaki koi jheel plateau ke upar na taare).
+- **Building:** poore India ke real footprints gigabytes ke hote hain, isliye har **79
+  asli shahar** ke location par ek deterministic cluster banta hai — density centre se
+  door ghat-ti hai, aur size shahar ke tier par depend karta hai. Wahi shahar har baar
+  waisa hi dikhta hai.
+
+Map screen par bhi wahi sadakें aur jheelें draw hoti hain — jo map par neela hai, wahi
+jheel tum paas jaakar dekh sakte ho.
 
 ### Performance budget (budget Android phone, 30 fps)
 
@@ -182,24 +196,26 @@ chahe tum 100 km door chali jao.
 
 ## Abhi kya hai, kya baaki
 
-**Ho gaya:** poora India (3,214 × 2,933 km) asli outline aur elevation ke saath, 84 shahar,
-30 landmarks, 34 nadiya, 16 pahad ki ranges, 6 ghatsiyan, 22 islands (Andaman + Lakshadweep),
-national map + fast travel, region naam HUD me, 8 biomes (Thar desert, Ladakh cold desert,
-Meghalaya rainforest, Gangetic plain, Deccan, Western Ghats, Himalaya, ocean), day/night
-cycle, third-person movement + sprint + jump + stamina + swimming, steep-slope sliding,
-12 NPC villagers, crystal collection, 7-quest chain + endless mode, minimap, compass with
-crystal bearing, settings panel, touch controls, auto quality scaling, 66 automated tests.
+**Ho gaya:** poora India (3,214 × 2,933 km) asli outline aur elevation ke saath, 79 shahar,
+29 landmarks, 33 nadiya, 16 pahad ki ranges, 7 ghatsiyan, 46 jheel, 22 islands
+(Andaman + Lakshadweep), **asli OSM sadakें (14,164 polylines)**, **79 shaharों par
+buildings**, national map + fast travel, region naam HUD me, 8 biomes (Thar desert,
+Ladakh cold desert, Meghalaya rainforest, Gangetic plain, Deccan, Western Ghats, Himalaya,
+ocean), day/night cycle, third-person movement + sprint + jump + stamina + swimming,
+steep-slope sliding, 12 NPC villagers, crystal collection, 7-quest chain + endless mode,
+minimap, compass with crystal bearing, settings panel, touch controls, auto quality scaling,
+69 automated tests.
 
 **Agle steps (priority order):**
 
 1. **State-level boundaries** — naksha par 36 states/UTs ke naam aur borders
 2. **Vehicles** — ek cycle/bike; 3,200 km India me speed ka feel sabse zyada missing hai
 3. **Weather** — baarish + fog banks, aur monsoon ka asli season (moisture data already hai)
-3. **Animals** — Computer-controlled deer/birds, NPC system ko reuse karke
-4. **Crafting + inventory** — crystal se cheezein banao
-5. **Save/load** — `localStorage` me collected crystals + position
-6. **Sound** — procedural WebAudio (koi mp3 download nahi)
-7. **Unity/Godot port** — agar visuals ka next level chahiye, toh yehi architecture
+4. **Animals** — Computer-controlled deer/birds, NPC system ko reuse karke
+5. **Crafting + inventory** — crystal se cheezein banao
+6. **Save/load** — `localStorage` me collected crystals + position
+7. **Sound** — procedural WebAudio (koi mp3 download nahi)
+8. **Unity/Godot port** — agar visuals ka next level chahiye, toh yehi architecture
    (chunk streaming + `heightAt` + instancing) wahi rahegi
 
 ---
