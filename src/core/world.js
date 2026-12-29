@@ -22,6 +22,7 @@ import {
   treeDensityAt,
   WATER_LEVEL,
 } from './terrain.js';
+import { poissonPoint } from './poisson.js';
 import { hash2i, smoothstep } from './noise.js';
 import { lonLatToWorld } from './geo.js';
 import { MAJOR, PRIMARY, SECONDARY } from '../data/roads.js';
@@ -228,7 +229,7 @@ export class World {
       // it sitting in a shallow bowl instead.
       const ground = heightAt(c.x, c.z);
       const surface = Math.min(l.elev, ground + 2);
-      const geo = new THREE.CircleGeometry(radius, 20);
+      const geo = new THREE.CircleGeometry(radius, 48);
       geo.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(geo, this.materials.water);
       mesh.position.set(c.x, surface + 0.08, c.z);
@@ -324,7 +325,7 @@ export class World {
 
   // ---------------------------------------------------------------- water --
   _buildWater() {
-    const geo = new THREE.PlaneGeometry(2400, 2400, 1, 1);
+    const geo = new THREE.PlaneGeometry(2400, 2400, 96, 96);
     geo.rotateX(-Math.PI / 2);
     this.water = new THREE.Mesh(geo, this.materials.water);
     this.water.position.y = WATER_LEVEL - 0.06;
@@ -503,12 +504,22 @@ export class World {
     const dummy = this._dummy;
     const col = this._color;
 
+    // Global cell indices, so the scatter pattern is continuous across chunk
+    // borders instead of restarting at every chunk.
+    const baseGx = Math.round(ox / CELL_SIZE);
+    const baseGz = Math.round(oz / CELL_SIZE);
+
     for (let gz = 0; gz < SCATTER_CELLS; gz++) {
       for (let gx = 0; gx < SCATTER_CELLS; gx++) {
+        // Best-candidate Poisson: pick the candidate furthest from its
+        // neighbours, which removes the visible grid of a plain jitter.
+        const ggx = baseGx + gx;
+        const ggz = baseGz + gz;
+        const p = poissonPoint(ggx, ggz, CELL_SIZE, 0, 0, 7, 4);
+        const wx = p.x;
+        const wz = p.z;
         const hx = hash2i(cx * 71 + gx, cz * 53 + gz, 11);
         const hz = hash2i(cx * 29 + gx, cz * 97 + gz, 12);
-        const wx = ox + (gx + hx) * CELL_SIZE;
-        const wz = oz + (gz + hz) * CELL_SIZE;
 
         const h = heightAt(wx, wz);
         if (h < WATER_LEVEL + 1.4) continue;

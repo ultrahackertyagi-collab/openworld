@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { heightAt, normalAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { clamp, lerp } from './noise.js';
+import { solveLegYZ } from './ik.js';
 
 const _matCache = new Map();
 function mat(hex) {
@@ -61,8 +62,30 @@ export function buildCharacter(palette = {}) {
 
   const leftArm = limb(0.16, 0.6, 0.17, shirt, -0.35, 1.5);
   const rightArm = limb(0.16, 0.6, 0.17, shirt, 0.35, 1.5);
-  const leftLeg = limb(0.19, 0.86, 0.21, pants, -0.14, 0.9);
-  const rightLeg = limb(0.19, 0.86, 0.21, pants, 0.14, 0.9);
+
+  // A leg is two bones — hip to knee, knee to foot — so the walk cycle can be
+  // solved with inverse kinematics and the foot planted on real ground height
+  // instead of swinging through a hillside.
+  const leg = (x) => {
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.9, 0);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.43, 0.21), mat(pants));
+    upper.position.y = -0.215;
+    hip.add(upper);
+    const knee = new THREE.Group();
+    knee.position.y = -0.43;
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.43, 0.19), mat(pants));
+    lower.position.y = -0.215;
+    knee.add(lower);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.1, 0.3), mat(0x2a2a30));
+    foot.position.set(0, -0.43, 0.06);
+    knee.add(foot);
+    hip.add(knee);
+    root.add(hip);
+    return { hip, knee };
+  };
+  const leftLeg = leg(-0.14);
+  const rightLeg = leg(0.14);
 
   root.scale.setScalar(scale);
   root.traverse((o) => {
@@ -280,8 +303,29 @@ export class Player {
     const idle = Math.sin(this.walkPhase * 0.8) * 0.04;
 
     if (this.grounded && !this.inWater) {
-      p.leftLeg.rotation.x = swing;
-      p.rightLeg.rotation.x = -swing;
+      // Inverse kinematics: each foot is aimed at a real ground height, so the
+      // stride plants on a slope instead of clipping through it.
+      const cy = Math.cos(this.modelYaw);
+      const sy = Math.sin(this.modelYaw);
+      const groundLocalY = (lx, lz) => {
+        const wx = this.pos.x + lx * cy + lz * sy;
+        const wz = this.pos.z - lx * sy + lz * cy;
+        return heightAt(wx, wz) - this.pos.y;
+      };
+      const stride = 0.16 + speedRatio * 0.30;
+      const solveFoot = (phase, hipX, leg) => {
+        const s = Math.sin(phase);
+        const lift = Math.max(0, s) * (0.10 + speedRatio * 0.10);
+        const lz = s * stride;
+        // foot height relative to the hip (which sits 0.9 above the origin)
+        const ty = Math.max(groundLocalY(hipX, lz) - 0.9, -0.84) + lift;
+        const ik = solveLegYZ(ty, lz);
+        leg.hip.rotation.x = ik.hip;
+        leg.knee.rotation.x = ik.knee;
+      };
+      solveFoot(this.walkPhase, -0.14, p.leftLeg);
+      solveFoot(this.walkPhase + Math.PI, 0.14, p.rightLeg);
+
       p.leftArm.rotation.x = -swing * 0.85;
       p.rightArm.rotation.x = swing * 0.85;
       p.torso.position.y = 1.24 + Math.abs(Math.sin(this.walkPhase)) * 0.045 * speedRatio;
@@ -290,13 +334,19 @@ export class Player {
       // breaststroke-ish paddle
       p.leftArm.rotation.x = -0.9 + Math.sin(this.walkPhase * 1.6) * 0.7;
       p.rightArm.rotation.x = -0.9 - Math.sin(this.walkPhase * 1.6) * 0.7;
-      p.leftLeg.rotation.x = Math.sin(this.walkPhase * 2.4) * 0.4;
-      p.rightLeg.rotation.x = -Math.sin(this.walkPhase * 2.4) * 0.4;
+      const fl = Math.sin(this.walkPhase * 2.4) * 0.35;
+      p.leftLeg.hip.rotation.x = fl;
+      p.leftLeg.knee.rotation.x = Math.max(0, fl) * 1.4;
+      p.rightLeg.hip.rotation.x = -fl;
+      p.rightLeg.knee.rotation.x = Math.max(0, -fl) * 1.4;
       p.torso.rotation.x = 0.9;
     } else {
       // airborne: legs tucked, arms out
-      p.leftLeg.rotation.x = lerp(p.leftLeg.rotation.x, -0.45, 1 - Math.exp(-8 * dt));
-      p.rightLeg.rotation.x = lerp(p.rightLeg.rotation.x, 0.25, 1 - Math.exp(-8 * dt));
+      const k = 1 - Math.exp(-8 * dt);
+      p.leftLeg.hip.rotation.x = lerp(p.leftLeg.hip.rotation.x, -0.55, k);
+      p.leftLeg.knee.rotation.x = lerp(p.leftLeg.knee.rotation.x, 0.9, k);
+      p.rightLeg.hip.rotation.x = lerp(p.rightLeg.hip.rotation.x, -0.2, k);
+      p.rightLeg.knee.rotation.x = lerp(p.rightLeg.knee.rotation.x, 0.5, k);
       p.leftArm.rotation.x = lerp(p.leftArm.rotation.x, -1.5, 1 - Math.exp(-8 * dt));
       p.rightArm.rotation.x = lerp(p.rightArm.rotation.x, -1.5, 1 - Math.exp(-8 * dt));
       p.torso.rotation.x = lerp(p.torso.rotation.x, 0.1, 1 - Math.exp(-6 * dt));

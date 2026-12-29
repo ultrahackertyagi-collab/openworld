@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { clamp, lerp } from './noise.js';
 import { paint } from './props.js';
+import { footPlantAngle } from './ik.js';
 
 const PALETTES = [
   { skin: 0xd8a06a, shirt: 0xb8452f, pants: 0x353b52 },
@@ -222,8 +223,20 @@ export class NpcSystem {
 
       const walking = npc.state === 'walk';
       const swing = walking ? Math.sin(npc.phase) * 0.55 : 0;
-      npc.legs[0].rotation.x = swing;
-      npc.legs[1].rotation.x = -swing;
+
+      // Single-bone limbs, so full two-bone IK is not available — but the foot
+      // can still be aimed at the ground under it. On a slope the planted angle
+      // replaces most of the swing, which stops legs disappearing into hills.
+      const hipY = npc.y + 0.88;
+      const step = 0.28;
+      const fx = Math.sin(npc.yaw);
+      const fz = Math.cos(npc.yaw);
+      const g0 = heightAt(npc.x + fx * step, npc.z + fz * step);
+      const g1 = heightAt(npc.x - fx * step, npc.z - fz * step);
+      const plant0 = footPlantAngle(hipY, g0, 0.84, swing);
+      const plant1 = footPlantAngle(hipY, g1, 0.84, -swing);
+      npc.legs[0].rotation.x = plant0;
+      npc.legs[1].rotation.x = plant1;
       npc.arms[0].rotation.x = -swing * 0.8;
       npc.arms[1].rotation.x = swing * 0.8;
 

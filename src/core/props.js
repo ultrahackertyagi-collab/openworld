@@ -197,11 +197,100 @@ export function buildWaterTexture() {
  * Materials. Lambert (not Standard) on purpose: no PBR math per pixel, which
  * is the single biggest win on budget Android GPUs.
  */
-export function createMaterials() {
-  const terrain = new THREE.MeshLambertMaterial({ vertexColors: true });
+/**
+ * A tiny procedural roughness map.
+ *
+ * PBR without a roughness map looks like plastic: every surface has the same
+ * response to light. This generates one shared tileable noise texture that the
+ * terrain and rock materials sample, so ground has a slightly uneven sheen the
+ * way real soil does. It is generated once, on the CPU, at load time.
+ */
+export function buildRoughnessTexture(size = 64) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+
+  // value noise on a coarse lattice, bilinearly upsampled — cheap and tileable
+  // if the lattice wraps, which it does because we sample modulo `size`
+  const cells = 8;
+  const grid = new Float32Array(cells * cells);
+  for (let i = 0; i < grid.length; i++) grid[i] = Math.random();
+
+  const at = (ix, iy) => grid[((iy % cells) + cells) % cells * cells + (((ix % cells) + cells) % cells)];
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const gx = (x / size) * cells;
+      const gy = (y / size) * cells;
+      const x0 = Math.floor(gx);
+      const y0 = Math.floor(gy);
+      const fx = gx - x0;
+      const fy = gy - y0;
+      const sx = fx * fx * (3 - 2 * fx);
+      const sy = fy * fy * (3 - 2 * fy);
+      const v =
+        at(x0, y0) * (1 - sx) * (1 - sy) +
+        at(x0 + 1, y0) * sx * (1 - sy) +
+        at(x0, y0 + 1) * (1 - sx) * sy +
+        at(x0 + 1, y0 + 1) * sx * sy;
+
+      // bias toward rough: soil and rock are not shiny
+      const rough = 0.55 + v * 0.4;
+      const k = (y * size + x) * 4;
+      const c = Math.round(rough * 255);
+      img.data[k] = c;
+      img.data[k + 1] = c;
+      img.data[k + 2] = c;
+      img.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  return tex;
+}
+
+/**
+ * Build every shared material.
+ *
+ * `pbr` selects physically based shading. MeshStandardMaterial costs roughly
+ * 2-3x the fragment work of MeshLambertMaterial, so it is only used on the
+ * quality tiers that can afford it — the low tier keeps Lambert so a cheap
+ * phone still holds 30 fps.
+ *
+ * @param {object} [opts]
+ * @param {boolean} [opts.pbr] use MeshStandardMaterial instead of Lambert
+ */
+export function createMaterials(opts = {}) {
+  const pbr = !!opts.pbr;
+  const roughnessMap = pbr ? buildRoughnessTexture() : null;
+
+  // A standard material needs an environment to look right; without one the
+  // metalness term just goes black. We have no env map, so metalness stays 0
+  // and the roughness map does the work of breaking up the specular response.
+  const terrain = pbr
+    ? new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.0,
+        roughnessMap,
+        flatShading: false,
+      })
+    : new THREE.MeshLambertMaterial({ vertexColors: true });
 
   const trees = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const rocks = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const rocks = pbr
+    ? new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        flatShading: true,
+        roughness: 0.88,
+        metalness: 0.02,
+        roughnessMap,
+      })
+    : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const grass = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
   const crystals = new THREE.MeshLambertMaterial({
@@ -234,5 +323,5 @@ export function createMaterials() {
   // is not one flat colour.
   const houses = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
-  return { terrain, trees, rocks, grass, crystals, water, npcRobe, roads, houses };
+  return { terrain, trees, rocks, grass, crystals, water, npcRobe, roads, houses, pbr };
 }

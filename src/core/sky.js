@@ -22,17 +22,84 @@ const FRAG = /* glsl */ `
   uniform vec3 sunDir;
   uniform vec3 sunColor;
   uniform float sunGlow;
+
+  // atmospheric scattering parameters, driven from the sun elevation
+  uniform float uRayleigh;
+  uniform float uMie;
+  uniform float uTurbidity;
+  uniform float uSunElev;
+  uniform float uNight;
+
   varying vec3 vDir;
+
+  // Rayleigh phase: symmetric, strongest at 90 degrees to the sun
+  const float RAYLEIGH_PHASE = 0.0596831; // 3 / (16 pi)
+
+  // Henyey-Greenstein phase for the Mie (aerosol) lobe
+  float miePhase(float cosTheta, float g) {
+    float g2 = g * g;
+    float d = 1.0 + g2 - 2.0 * g * cosTheta;
+    return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(d, 0.0001), 1.5));
+  }
 
   void main() {
     vec3 d = normalize(vDir);
-    float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 col = mix(bottomColor, topColor, pow(h, 0.75));
+    vec3 s = normalize(sunDir);
 
-    float s = max(dot(d, normalize(sunDir)), 0.0);
-    col += sunColor * pow(s, 300.0) * 6.0 * sunGlow;   // the disc itself
-    col += sunColor * pow(s, 7.0) * 0.22 * sunGlow;    // haze around it
-    col += sunColor * pow(max(0.0, 1.0 - abs(d.y)), 3.0) * 0.05 * sunGlow;
+    float cosTheta = dot(d, s);
+    float sunUp = clamp(uSunElev, -1.0, 1.0);
+
+    // --- optical depth -----------------------------------------------------
+    // A flat-earth approximation of the air mass along the view ray. The
+    // horizon term keeps the denominator from going to zero when looking
+    // straight along the ground, which is what makes sunsets red.
+    // Air mass along the view ray and along the sun ray. The small constant in
+    // the denominator is what stops the horizon going infinite, and it is also
+    // why sunsets are red: at a low sun the path is ~30x longer, so blue is
+    // scattered away long before it reaches you.
+    float viewY = max(d.y, -0.08);
+    float sunY = max(s.y, -0.08);
+    float airView = 1.0 / (viewY + 0.02);
+    float airSun = 1.0 / (sunY + 0.02);
+
+    // Scattering coefficients. The blue channel scatters most, which is what
+    // makes the sky blue; the aerosol term (Mie) is kept comparable rather than
+    // dominant so the colour survives instead of washing out to grey.
+    vec3 betaR = vec3(5.8, 13.5, 33.1) * 1.0e-3 * uRayleigh;
+    float betaM = 21e-6 * 200.0 * uMie * uTurbidity;
+
+    vec3 betaTotal = betaR + vec3(betaM);
+    vec3 extinction = exp(-betaTotal * airView);
+
+    float phaseR = RAYLEIGH_PHASE * (1.0 + cosTheta * cosTheta);
+    float phaseM = miePhase(cosTheta, 0.76);
+
+    vec3 scatter = (betaR * phaseR + betaM * phaseM) / max(betaTotal, vec3(0.0001));
+
+    // the sun's own light is attenuated along its path to the viewer
+    vec3 sunAtten = exp(-betaTotal * airSun);
+    vec3 inScatter = scatter * (1.0 - extinction) * sunAtten * 2.0;
+
+    // --- compose -----------------------------------------------------------
+    // The palette still drives the overall grade (day blue, dusk orange,
+    // night navy); scattering supplies the directional variation on top.
+    float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 grade = mix(bottomColor, topColor, pow(h, 0.72));
+
+    vec3 col = grade * (0.30 + 0.50 * (1.0 - extinction)) + inScatter;
+
+    // the sun disc and its halo
+    float s2 = max(cosTheta, 0.0);
+    col += sunColor * pow(s2, 900.0) * 14.0 * sunGlow;
+    col += sunColor * pow(s2, 12.0) * 0.30 * sunGlow;
+    col += sunColor * pow(s2, 3.0) * 0.06 * sunGlow;
+
+    // horizon glow, warm at dawn and dusk
+    col += sunColor * pow(max(0.0, 1.0 - abs(d.y)), 4.0) * 0.07 * sunGlow;
+
+    // night: the scattering term must not wash out the stars
+    col *= mix(1.0, 0.06, uNight);
+    col += grade * uNight * 0.9;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -77,6 +144,11 @@ export class Sky {
       sunDir: { value: this.sunDir },
       sunColor: { value: new THREE.Color(0xffe9c0) },
       sunGlow: { value: 1 },
+      uRayleigh: { value: 1.0 },
+      uMie: { value: 0.6 },
+      uTurbidity: { value: 2.0 },
+      uSunElev: { value: 0.5 },
+      uNight: { value: 0.0 },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -208,6 +280,16 @@ export class Sky {
     this.uniforms.topColor.value.copy(this._top);
     this.uniforms.bottomColor.value.copy(this._bottom);
     this.uniforms.sunGlow.value = clamp(smoothstep(-0.22, 0.06, sunUp), 0, 1);
+
+    // --- scattering -------------------------------------------------------
+    // Rayleigh scattering is what makes the sky blue and the sunset red; it
+    // strengthens as the sun drops because the light then travels through much
+    // more atmosphere. Mie scattering is the haze around the sun.
+    this.uniforms.uSunElev.value = sunUp;
+    this.uniforms.uNight.value = nightness;
+    this.uniforms.uRayleigh.value = lerp(2.6, 1.0, smoothstep(-0.05, 0.5, sunUp));
+    this.uniforms.uMie.value = lerp(1.4, 0.35, smoothstep(-0.1, 0.6, sunUp));
+    this.uniforms.uTurbidity.value = lerp(3.4, 1.6, smoothstep(-0.1, 0.55, sunUp));
 
     // Warm at the horizon, white when high.
     const warm = 1 - smoothstep(0.02, 0.5, sunUp);

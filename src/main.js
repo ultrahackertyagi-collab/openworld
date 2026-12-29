@@ -16,6 +16,9 @@ import { Sky } from './core/sky.js';
 import { NpcSystem } from './core/npc.js';
 import { VehicleSystem } from './core/vehicle.js';
 import { createMaterials, buildBlobShadow } from './core/props.js';
+import { createWaterMaterial, updateWater } from './core/water.js';
+import { applyWind } from './core/wind.js';
+import { createPost, applyGrade, GRADE_PRESETS } from './core/post.js';
 import { World, QUALITY_LEVELS } from './core/world.js';
 import { findSpawn, heightAt, regionAt, nearestCity, nearestLandmark } from './core/terrain.js';
 import { worldToLonLat, lonLatToWorld } from './core/geo.js';
@@ -86,7 +89,22 @@ class Game {
     );
     this.scene.add(this.camera);
 
-    this.materials = createMaterials();
+    // PBR is only worth its fragment cost on the tiers that can afford it.
+    this.materials = createMaterials({ pbr: this.qualityIndex >= 2 });
+
+    // The lake and sea surfaces get a real shader: waves, Fresnel, sun glitter
+    // and shore foam. The low tier keeps the cheap tinted disc.
+    if (this.qualityIndex >= 1) {
+      this.materials.water = createWaterMaterial({ waveAmp: 0.55, opacity: 0.9 });
+    }
+
+    // Wind is a vertex-shader effect on the foliage. The uniform set is ticked
+    // once per frame from the game loop.
+    this.windSets = [
+      applyWind(this.materials.trees, { strength: 0.42, height: 7.5, speed: 1.3 }),
+      applyWind(this.materials.grass, { strength: 0.10, height: 0.7, speed: 2.1 }),
+    ];
+
     this.sky = new Sky(this.scene, 420);
     this.world = new World(this.scene, this.materials, QUALITY_LEVELS[this.qualityIndex]);
     this.scene.fog.near = QUALITY_LEVELS[this.qualityIndex].fog[0];
@@ -98,6 +116,16 @@ class Game {
     // spawns a ring of machines around the player, takes input for whichever
     // one is being driven, and keeps the rest parked where they belong.
     this.vehicles = new VehicleSystem(this.scene);
+
+    // Post-processing: motion blur + colour grading. Built here because it
+    // needs the renderer, scene and camera to all exist first.
+    this.post = createPost(this.renderer, this.scene, this.camera, {
+      motionBlur: this.qualityIndex >= 2,
+      grade: true,
+      motionBlurDamp: 0.7,
+    });
+    this.post.setSize(window.innerWidth, window.innerHeight);
+    applyGrade(this.post.gradePass, 'vivid');
 
     // Cheap contact shadows: one textured quad under each character. Real
     // shadow maps are far too expensive for a streamed world on a phone.
@@ -296,6 +324,7 @@ class Game {
       this.camera.fov = h > w ? 74 : 64;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
+      if (this.post) this.post.setSize(w, h);
       this._renderOnce();
     };
     window.addEventListener('resize', resize);
@@ -311,6 +340,13 @@ class Game {
     this.world.setQuality(q);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (this.post) {
+      this.post.setSize(window.innerWidth, window.innerHeight);
+      this.post.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+      // motion blur and grading are the first things to drop on a weak GPU
+      this.post.setEnabled(index >= 1);
+      if (this.post.blurPass) this.post.blurPass.enabled = index >= 2;
+    }
     this.scene.fog.near = q.fog[0];
     this.scene.fog.far = q.fog[1];
     this.npcs.setCount(index === 0 ? 8 : index === 1 ? 12 : 16, this.player.pos.x, this.player.pos.z);
@@ -444,10 +480,26 @@ class Game {
     this.playerBlob.material.opacity = driving ? 0 : 0.42 * (1 - airGap * 0.75);
 
     this._updateHud(dt);
+
+    // --- shader-driven effects -------------------------------------------
+    // Wind advances the foliage sway; the water shader needs the camera and
+    // the sun so its Fresnel and glitter stay consistent with the sky.
+    const now = this.sky.timeOfDay * this.sky.dayLength;
+    for (const u of this.windSets) u.uWindTime.value = now;
+    updateWater(
+      this.materials.water,
+      dt,
+      now,
+      this.camera.position,
+      this.sky.sunDir,
+      this.sky._top
+    );
+
     // measure with the real delta, not the clamped simulation delta
     this.perf.frame(raw);
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /**
@@ -548,7 +600,8 @@ class Game {
     this.camera.position.copy(this.player.cameraPosition);
     this.camera.lookAt(this.player.cameraTarget);
     this.sky.update(0, this.player.cameraPosition);
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(0);
+    else this.renderer.render(this.scene, this.camera);
   }
 }
 

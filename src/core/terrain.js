@@ -476,6 +476,7 @@ export function snowLineAt(lat) {
 // ---------------------------------------------------------------------------
 
 const _col = { r: 0, g: 0, b: 0 };
+const _splatCol = { r: 0, g: 0, b: 0 };
 
 /**
  * Surface colour at world (x, z, h). Returns {r,g,b} in 0..1.
@@ -483,6 +484,110 @@ const _col = { r: 0, g: 0, b: 0 };
  * `coastKm` and `moist` can be passed in by callers that already computed them
  * (the chunk builder does), otherwise they are worked out here.
  */
+// ─────────────────────────────────────────────────────────────────────────────
+// Splat mapping
+//
+// A splat map decides which surface material a patch of ground shows by
+// blending several layers by weight, instead of picking one with an if/else
+// chain. That matters here because real ground is never one thing: a hillside
+// is grass on the flat parts and rock on the steep parts, and the two blend
+// across the slope rather than switching at a threshold.
+//
+// The weights below are all in [0,1] and are normalised before use, so adding a
+// layer cannot push the result out of gamut.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Layer colours, in the order the weights are returned. */
+export const SPLAT_LAYERS = [
+  { name: 'sand', r: 0.86, g: 0.78, b: 0.60 },
+  { name: 'grass', r: 0.30, g: 0.46, b: 0.20 },
+  { name: 'rock', r: 0.47, g: 0.46, b: 0.45 },
+  { name: 'snow', r: 0.96, g: 0.97, b: 1.00 },
+  { name: 'mud', r: 0.42, g: 0.34, b: 0.24 },
+  { name: 'scrub', r: 0.55, g: 0.50, b: 0.32 },
+];
+
+const _splat = { sand: 0, grass: 0, rock: 0, snow: 0, mud: 0, scrub: 0, total: 0 };
+
+/**
+ * Compute the splat weights for a point on the ground.
+ *
+ * @param {number} x world x
+ * @param {number} z world z
+ * @param {number} h elevation in metres
+ * @param {number} slope slope magnitude (0 flat, ~1 at 45 degrees)
+ * @param {number} moist moisture in [0,1]
+ * @param {number} lat latitude in degrees
+ * @param {number} tharM Thar mask in [0,1]
+ * @param {number} tibetM Tibetan plateau mask in [0,1]
+ * @returns {object} the shared `_splat` object, with a `total` field
+ */
+export function splatWeights(x, z, h, slope, moist, lat, tharM = 0, tibetM = 0, out = _splat) {
+  const w = out;
+  const snowLine = snowLineAt(lat);
+
+  // --- rock ---------------------------------------------------------------
+  // Steep ground exposes rock. The slope term is the dominant one; altitude
+  // adds a little so high plateaus are rocky even when flat.
+  w.rock = clamp(slope * 1.9 - 0.25, 0, 1) * 0.9 + smoothstep(3400, 4600, h) * 0.55;
+
+  // --- snow ---------------------------------------------------------------
+  // Above the snowline, but only where the ground is not too steep to hold it.
+  const aboveSnow = smoothstep(snowLine - 420, snowLine + 260, h);
+  w.snow = aboveSnow * clamp(1.25 - slope * 1.5, 0, 1);
+
+  // --- sand ---------------------------------------------------------------
+  // Beach at the waterline, plus the Thar, plus dry river beds.
+  const beach = smoothstep(3.4, WATER_LEVEL + 0.2, h);
+  const desert = clamp(tharM - 0.22, 0, 1) * smoothstep(560, 180, h);
+  w.sand = Math.max(beach * 1.1, desert * 1.25);
+
+  // --- mud ----------------------------------------------------------------
+  // Wet ground just above the waterline, on flat terrain.
+  const wetBand = smoothstep(2.2, WATER_LEVEL + 0.1, h) * (1 - beach * 0.55);
+  w.mud = wetBand * clamp(1 - slope * 3.0, 0, 1) * 0.8;
+
+  // --- grass vs scrub -----------------------------------------------------
+  // Moisture decides lush green or dry scrub; altitude pushes both towards
+  // scrub and then to bare ground.
+  const green = clamp(moist, 0, 1);
+  const altFade = 1 - smoothstep(700, 2900, h);
+  const dry = 1 - green;
+  // Grass does not grow on the beach, and scrub does not grow in the wet band
+  const notBeach = 1 - beach * 0.88;
+  w.grass = green * altFade * clamp(1 - slope * 1.6, 0, 1) * 1.15 * notBeach;
+  w.scrub = dry * altFade * clamp(1 - slope * 1.2, 0, 1) * 0.95 * notBeach + tibetM * 0.5;
+
+  // Anything the layers do not cover falls back to the base colour, which is
+  // why the total is reported rather than forced to 1.
+  w.total = w.sand + w.grass + w.rock + w.snow + w.mud + w.scrub;
+  return w;
+}
+
+/**
+ * Blend the splat layers into a colour.
+ *
+ * Returns the blended colour in `out` and the total weight, so the caller can
+ * decide how strongly to mix it against its own base colour.
+ */
+export function splatColor(w, out) {
+  const t = w.total;
+  if (t <= 0.0001) {
+    out.r = out.g = out.b = 0;
+    return 0;
+  }
+  const inv = 1 / t;
+  let r = 0, g = 0, b = 0;
+  const L = SPLAT_LAYERS;
+  r = (w.sand * L[0].r + w.grass * L[1].r + w.rock * L[2].r + w.snow * L[3].r + w.mud * L[4].r + w.scrub * L[5].r) * inv;
+  g = (w.sand * L[0].g + w.grass * L[1].g + w.rock * L[2].g + w.snow * L[3].g + w.mud * L[4].g + w.scrub * L[5].g) * inv;
+  b = (w.sand * L[0].b + w.grass * L[1].b + w.rock * L[2].b + w.snow * L[3].b + w.mud * L[4].b + w.scrub * L[5].b) * inv;
+  out.r = r;
+  out.g = g;
+  out.b = b;
+  return t;
+}
+
 export function colorAt(x, z, h, out = _col, coastKm = null, moist = null) {
   worldToLonLat(x, z, _ll);
   const lon = _ll.lon;
@@ -557,6 +662,22 @@ export function colorAt(x, z, h, out = _col, coastKm = null, moist = null) {
       r = lerp(r, asphalt, edge * 0.92);
       g = lerp(g, asphalt * 1.02, edge * 0.92);
       b = lerp(b, asphalt * 1.08, edge * 0.92);
+    }
+  }
+
+  // --- splat layers -------------------------------------------------------
+  // Blend the base region colour towards the splat mixture. The blend is
+  // strongest where a layer is genuinely dominant (steep rock, deep snow) and
+  // weak where the layers are mixed, so the tuned regional palette still reads.
+  if (h >= WATER_LEVEL) {
+    const slope = slopeAt(x, z);
+    const w = splatWeights(x, z, h, slope, m, lat, thar(lon, lat), tibet(lon, lat));
+    const strength = clamp((w.total - 0.35) * 0.9, 0, 0.55);
+    if (strength > 0.001) {
+      splatColor(w, _splatCol);
+      r = lerp(r, _splatCol.r, strength);
+      g = lerp(g, _splatCol.g, strength);
+      b = lerp(b, _splatCol.b, strength);
     }
   }
 

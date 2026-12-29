@@ -199,6 +199,97 @@ jheel tum paas jaakar dekh sakte ho.
 
 ---
 
+## Rendering: kaise duniya dikhti hai
+
+Game flat-shaded low-poly hai, par har surface apna kaam karta hai. Nau cheezein
+jo duniya ko "jagah" banati hain:
+
+### Perlin noise (`noise.js`)
+
+Purana `valueNoise2` lattice par random *values* interpolate karta hai, jisse
+bade flat surface par halka grid dikhta hai. `perlin2` / `perlin3` random
+*slopes* interpolate karte hain — smooth in every direction, koi preferred axis
+nahi. Dunes, water, cloud shadows aur wind fields me yahi use hota hai.
+
+### Inverse kinematics (`ik.js`)
+
+Leg do bones hai: hip → knee → foot. Forward kinematics hip rotate karti hai aur
+ummid karti hai ki foot kahin theek rukegi — slope par foot hawa me rehti hai ya
+pahad me ghusta hai. IK ulta karta hai: aap batate ho foot kahan hona chahiye,
+solver hip aur knee ke angles nikaalta hai (law of cosines, exact).
+
+Player ke legs ab do-segment rig hain (`buildCharacter`), aur har frame dono feet
+real ground height par solve hote hain. Villagers ke paas single-bone limbs hain,
+unke liye `footPlantAngle()` ground ke hisaab se swing ko blend karta hai.
+
+### Splat mapping (`terrain.js`)
+
+Pehle terrain colour ek `if/else` chain tha — ek hi surface type. Ab
+`splatWeights()` 6 layers ke weights deta hai: **sand, grass, rock, snow, mud,
+scrub**. Slope rock ko zyada deta hai, altitude snow ko, moisture grass vs scrub
+ko, waterline sand/mud ko. Weights normalise hote hain, phir `splatColor()` blend
+karta hai. Isliye ek hillside flat parts par grass aur steep parts par rock
+dikhata hai, aur dono slope par blend hote hain — threshold par switch nahi.
+
+### Water shader (`water.js`)
+
+Lake aur samundar pehle tinted disc the. Ab:
+
+- **Gerstner waves** vertex shader me — silhouette flat nahi
+- **Fresnel** — grazing angle par reflective, seedha neeche dekhne par transparent
+- **Depth colour** — shallows turquoise, deep water navy
+- **Sun glitter** — tight specular lobe
+- **Foam** — crests par aur shore band par
+- **Distance haze** — horizon par blend, flat edge nahi
+
+Sab analytic hai: koi normal map, reflection probe ya render target nahi.
+
+### Poisson scatter (`poisson.js`)
+
+Purana scatter jittered grid tha — ek candidate per cell. Tree line me grid
+dikhta tha. Ab **best-candidate sampling**: har cell ke 4 candidates me se wo
+chuna jaata hai jo apne neighbours se sabse door ho. Deterministic hai (order se
+independent), isliye streamed world me chunk border par pattern nahi tootta.
+
+### Wind shader (`wind.js`)
+
+Hazaron instances ko CPU par skin karna possible nahi. Isliye sway vertex shader
+me hota hai, vertex ki apni height se scaled — root planted, top sabse zyada
+hilti hai. Do travelling sine waves + ek slow gust. Trees aur grass dono par.
+
+### Atmospheric scattering (`sky.js`)
+
+Purana sky ek do-rang gradient tha. Ab Rayleigh + Mie (Henyey-Greenstein)
+single-scattering hai:
+
+- **Air mass** view ray aur sun ray dono par — horizon par ~30x lamba path
+- **betaR** blue ko sabse zyada scatter karta hai → neela aasmaan
+- **betaM** aerosol haze
+- Sun neeche jaane par blue pehle extinguish hota hai → **lal sunset**
+
+`uRayleigh`, `uMie`, `uTurbidity` sun elevation se drive hote hain.
+
+### PBR materials (`props.js`)
+
+`MeshLambertMaterial` → `MeshStandardMaterial` (high tier par). Ek procedural
+**roughness map** (`buildRoughnessTexture`) generate hoti hai, warna har surface
+plastic jaisa dikhta hai. Metalness 0 hai kyunki koi environment map nahi hai —
+roughness hi specular ko todta hai. Low tier Lambert par rehta hai.
+
+### Motion blur + colour grading (`post.js`)
+
+`EffectComposer` chain:
+
+1. **RenderPass** — scene
+2. **AfterimagePass** — motion blur. Pichhle frame ka fraction blend karta hai,
+   fast movement smear hota hai. Velocity-buffer blur ke liye doosra render pass
+   chahiye hota; yeh ek texture blend me 80% look deta hai.
+3. **GradePass** — lift/gamma/gain, saturation, contrast, vignette, film grain,
+   aur edges par halka chromatic aberration.
+4. **OutputPass** — tone mapping + colour space.
+
+Presets: `neutral`, `vivid`, `cinematic`, `warm`. Low tier par chain off.
+
 ## Gaadiyan: bullock cart se rocket tak
 
 India ka poora transport spectrum game me hai — **1,511 asli machine**, 14 category me.
@@ -251,7 +342,10 @@ Ladakh cold desert, Meghalaya rainforest, Gangetic plain, Deccan, Western Ghats,
 ocean), day/night cycle, third-person movement + sprint + jump + stamina + swimming,
 steep-slope sliding, 12 NPC villagers, crystal collection, 7-quest chain + endless mode,
 minimap, compass with crystal bearing, settings panel, touch controls, auto quality scaling,
-**1,511 asli gaadiyan (bullock cart se rocket tak, 14 category)**, 97 automated tests.
+**1,511 asli gaadiyan (bullock cart se rocket tak, 14 category)**, Perlin noise,
+inverse kinematics, splat mapping, water shader, Poisson scatter, wind shader,
+atmospheric scattering, PBR materials, motion blur + colour grading,
+**127 automated tests**.
 
 **Agle steps (priority order):**
 
