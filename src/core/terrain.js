@@ -23,11 +23,13 @@
  */
 
 import { MAINLAND, COAST, ISLANDS } from '../data/outline.js';
+import { MAJOR, PRIMARY, SECONDARY } from '../data/roads.js';
 import {
   RANGES,
   RANGE_FALLOFF_KM,
   RIVERS,
   VALLEYS,
+  WATER_BODIES,
   CITIES,
   LANDMARKS,
   NEIGHBOURS,
@@ -96,6 +98,24 @@ for (const r of RIVERS) riverField.add(r.pts, r);
 /** Major inhabited valleys, imposed as a floor elevation. */
 const valleyField = new PolyField(30, 2);
 for (const v of VALLEYS) valleyField.add(v.pts, v);
+
+/**
+ * The national highway network. Each class gets its own surface width, so a
+ * motorway reads wider than a state road when you stand on it. `w` is the
+ * half-width in km, `cls` drives the colour in colorAt.
+ */
+const ROAD_WIDTH = { major: 0.007, primary: 0.005, secondary: 0.0035 };
+const roadField = new PolyField(40, 2);
+for (const pts of MAJOR) roadField.add(pts, { w: ROAD_WIDTH.major, cls: 'major' });
+for (const pts of PRIMARY) roadField.add(pts, { w: ROAD_WIDTH.primary, cls: 'primary' });
+for (const pts of SECONDARY) roadField.add(pts, { w: ROAD_WIDTH.secondary, cls: 'secondary' });
+
+/** Lakes and reservoirs, with their centre pre-projected to km for fast tests. */
+const lakeCenters = WATER_BODIES.map((w) => ({
+  ...w,
+  kx: kmX(w.lon),
+  ky: kmY(w.lat),
+}));
 
 // ---------------------------------------------------------------------------
 // Region masks
@@ -314,6 +334,23 @@ function landElevation(lon, lat, coastKm) {
   h += (fbm2(lon * 42, lat * 42, 2, 911) - 0.5) * 8 * relief;
   h += (fbm2(lon * 160, lat * 160, 2, 912) - 0.5) * 3 * relief;
 
+  // 8. lakes and reservoirs: carve a bowl down to the water surface. Applied
+  //    last so it overrides whatever the terrain did underneath. Only lowers
+  //    the ground, so a lake never fills a valley that is already lower.
+  for (let i = 0; i < lakeCenters.length; i++) {
+    const l = lakeCenters[i];
+    const dx = kmX(lon) - l.kx;
+    const dy = kmY(lat) - l.ky;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < l.r * l.r) {
+      const target = l.elev - 2;
+      if (h > target) {
+        const w = smoothstep(l.r, l.r * 0.5, Math.sqrt(d2));
+        h = lerp(h, target, w);
+      }
+    }
+  }
+
   return h;
 }
 
@@ -494,6 +531,18 @@ export function colorAt(x, z, h, out = _col, coastKm = null, moist = null) {
       r = lerp(r, 0.19, alt * 0.72);
       g = lerp(g, 0.35, alt * 0.72);
       b = lerp(b, 0.24, alt * 0.72);
+    }
+
+    // roads: asphalt grey, darker and more saturated for the big highways.
+    // Only on land, and only within the road's half-width, with a soft edge
+    // so the tint does not stop dead at the centreline.
+    const rd = roadField.nearest(kmX(lon), kmY(lat));
+    if (rd.meta && rd.dist < rd.meta.w * 2.2) {
+      const edge = smoothstep(rd.meta.w * 2.2, rd.meta.w * 0.4, rd.dist);
+      const asphalt = rd.meta.cls === 'major' ? 0.16 : rd.meta.cls === 'primary' ? 0.2 : 0.24;
+      r = lerp(r, asphalt, edge * 0.92);
+      g = lerp(g, asphalt * 1.02, edge * 0.92);
+      b = lerp(b, asphalt * 1.08, edge * 0.92);
     }
   }
 

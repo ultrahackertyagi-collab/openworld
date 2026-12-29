@@ -102,6 +102,25 @@ export function buildGrassGeometry() {
 }
 
 /** Collectible crystal: elongated octahedron. */
+/**
+ * A house: box body + pyramid roof, baked vertex colours. The base is 1x1
+ * footprint with the body 1 tall and the roof 0.5 tall, so an instance scales
+ * it to any building size. Used to populate the real city locations.
+ */
+export function buildHouseGeometry() {
+  const parts = [];
+  const body = new THREE.BoxGeometry(1, 1, 1);
+  body.translate(0, 0.5, 0);
+  parts.push(paint(body, 0.86, 0.82, 0.74));
+  const roof = new THREE.ConeGeometry(0.78, 0.5, 4);
+  roof.rotateY(Math.PI / 4);
+  roof.translate(0, 1.25, 0);
+  parts.push(paint(roof, 0.6, 0.22, 0.18));
+  const merged = mergeGeometries(parts, false);
+  merged.computeVertexNormals();
+  return merged;
+}
+
 export function buildCrystalGeometry() {
   const geo = new THREE.OctahedronGeometry(0.42, 0);
   geo.scale(1, 1.9, 1);
@@ -200,5 +219,20 @@ export function createMaterials() {
 
   const npcRobe = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
-  return { terrain, trees, rocks, grass, crystals, water, npcRobe };
+  // asphalt: a flat dark grey ribbon draped over the terrain. polygonOffset
+  // pushes it just under the terrain surface so it never z-fights with the
+  // ground it is painted on.
+  const roads = new THREE.MeshLambertMaterial({
+    color: 0x33363b,
+    flatShading: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  // houses: baked vertex colours (walls + roof), tinted per instance so a town
+  // is not one flat colour.
+  const houses = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+  return { terrain, trees, rocks, grass, crystals, water, npcRobe, roads, houses };
 }

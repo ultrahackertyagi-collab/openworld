@@ -561,3 +561,60 @@ export const VALLEYS = [
     pts: [[77.85, 30.45], [77.95, 30.30], [78.05, 30.15]],
   },
 ];
+
+/**
+ * Major lakes and reservoirs, with real coordinates and surface elevations.
+ *
+ * `r` is the radius in km (approximate - these are drawn as circles), `elev`
+ * is the water surface in metres above sea level. Coastal lagoons sit at sea
+ * level; hill lakes and reservoirs sit at their real height, so the terrain
+ * is carved down to meet them.
+ */
+export const WATER_BODIES = [
+  { name: 'Dal Lake', lon: 74.85, lat: 34.10, r: 2.5, elev: 1583 },
+  { name: 'Wular Lake', lon: 74.65, lat: 34.30, r: 8, elev: 1580 },
+  { name: 'Manasbal Lake', lon: 74.70, lat: 34.05, r: 2, elev: 1583 },
+  { name: 'Anchar Lake', lon: 74.80, lat: 34.20, r: 1.5, elev: 1583 },
+  { name: 'Nigeen Lake', lon: 74.82, lat: 34.12, r: 1, elev: 1583 },
+  { name: 'Pangong Tso', lon: 78.70, lat: 33.80, r: 18, elev: 4250 },
+  { name: 'Tso Moriri', lon: 78.30, lat: 32.90, r: 8, elev: 4500 },
+  { name: 'Tsomgo Lake', lon: 88.75, lat: 27.37, r: 1, elev: 3780 },
+  { name: 'Nainital Lake', lon: 79.43, lat: 29.38, r: 0.8, elev: 1937 },
+  { name: 'Bhimtal Lake', lon: 79.55, lat: 29.35, r: 1, elev: 1370 },
+  { name: 'Sattal Lake', lon: 79.55, lat: 29.45, r: 0.5, elev: 1370 },
+  { name: 'Khajjiar Lake', lon: 76.15, lat: 32.55, r: 0.4, elev: 1920 },
+  { name: 'Prashar Lake', lon: 77.10, lat: 31.75, r: 0.3, elev: 2730 },
+  { name: 'Rewalsar Lake', lon: 76.85, lat: 31.90, r: 0.4, elev: 1360 },
+  { name: 'Sukhna Lake', lon: 76.82, lat: 30.75, r: 1.5, elev: 350 },
+  { name: 'Bhakra Reservoir', lon: 76.45, lat: 31.40, r: 8, elev: 520 },
+  { name: 'Gobind Sagar', lon: 76.40, lat: 31.50, r: 12, elev: 520 },
+  { name: 'Pong Dam', lon: 76.05, lat: 32.00, r: 8, elev: 420 },
+  { name: 'Tehri Reservoir', lon: 78.50, lat: 30.38, r: 5, elev: 830 },
+  { name: 'Sambhar Lake', lon: 74.90, lat: 26.90, r: 15, elev: 300 },
+  { name: 'Pushkar Lake', lon: 74.55, lat: 26.50, r: 0.8, elev: 510 },
+  { name: 'Pichola Lake', lon: 73.68, lat: 24.58, r: 1.5, elev: 570 },
+  { name: 'Fateh Sagar Lake', lon: 73.65, lat: 24.60, r: 1.2, elev: 570 },
+  { name: 'Nakki Lake', lon: 74.60, lat: 24.60, r: 0.6, elev: 570 },
+  { name: 'Lonar Lake', lon: 76.50, lat: 19.98, r: 1.2, elev: 600 },
+  { name: 'Bhopal Upper Lake', lon: 77.40, lat: 23.25, r: 3, elev: 500 },
+  { name: 'Bhopal Lower Lake', lon: 77.42, lat: 23.27, r: 1.5, elev: 500 },
+  { name: 'Indira Sagar', lon: 76.30, lat: 22.40, r: 15, elev: 260 },
+  { name: 'Narmada Sagar', lon: 75.60, lat: 22.30, r: 10, elev: 260 },
+  { name: 'Sardar Sarovar', lon: 73.75, lat: 21.83, r: 12, elev: 140 },
+  { name: 'Hirakud Reservoir', lon: 83.90, lat: 21.50, r: 15, elev: 190 },
+  { name: 'Chilika Lake', lon: 85.30, lat: 19.70, r: 20, elev: 0 },
+  { name: 'Pulicat Lake', lon: 80.20, lat: 13.55, r: 12, elev: 0 },
+  { name: 'Kolleru Lake', lon: 81.20, lat: 16.60, r: 12, elev: 10 },
+  { name: 'Hussain Sagar', lon: 78.48, lat: 17.42, r: 2, elev: 500 },
+  { name: 'Osman Sagar', lon: 78.55, lat: 17.40, r: 2, elev: 500 },
+  { name: 'Nagarjuna Sagar', lon: 79.30, lat: 16.58, r: 12, elev: 180 },
+  { name: 'Srisailam Reservoir', lon: 78.90, lat: 16.10, r: 10, elev: 270 },
+  { name: 'Tungabhadra Reservoir', lon: 76.20, lat: 15.20, r: 6, elev: 480 },
+  { name: 'Krishnaraja Sagar', lon: 76.60, lat: 12.42, r: 3, elev: 750 },
+  { name: 'Vembanad Lake', lon: 76.40, lat: 9.60, r: 15, elev: 0 },
+  { name: 'Sasthamcotta Lake', lon: 76.60, lat: 9.05, r: 1.5, elev: 30 },
+  { name: 'Loktak Lake', lon: 93.80, lat: 24.50, r: 8, elev: 770 },
+  { name: 'Rihand Reservoir', lon: 83.00, lat: 24.10, r: 8, elev: 280 },
+  { name: 'Matatila Reservoir', lon: 78.50, lat: 24.90, r: 6, elev: 340 },
+  { name: 'Gandhi Sagar', lon: 75.60, lat: 24.70, r: 8, elev: 400 },
+];

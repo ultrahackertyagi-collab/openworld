@@ -11,7 +11,8 @@
 
 import { heightAt, WATER_LEVEL, regionAt, isIndia } from './terrain.js';
 import { MAINLAND, ISLANDS } from '../data/outline.js';
-import { CITIES, LANDMARKS, NEIGHBOURS } from '../data/india.js';
+import { CITIES, LANDMARKS, NEIGHBOURS, WATER_BODIES } from '../data/india.js';
+import { MAJOR, PRIMARY, SECONDARY } from '../data/roads.js';
 import { LON_MIN, LON_MAX, LAT_MIN, LAT_MAX, lonLatToWorld } from './geo.js';
 
 /** The map's own projection: the country fitted to a square canvas. */
@@ -139,6 +140,11 @@ export class MapScreen {
       }
     }
 
+    // the real road network and the real lakes, so the map screen shows the
+    // same geography the 3D world is built from
+    this._drawRoads(ctx);
+    this._drawLakes(ctx);
+
     // national outline, so the border is not just where the colour stops
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 1.6;
@@ -169,6 +175,60 @@ export class MapScreen {
 
     this._base = off;
     return off;
+  }
+
+  // ------------------------------------------------------------ geography --
+
+  /** kilometres -> canvas pixels, using the map's own scale. */
+  kmToPx(km) {
+    return (km / 110.574) * this.scale;
+  }
+
+  /**
+   * The national highway network, straight from the OpenStreetMap data that
+   * also feeds the 3D ribbons. Drawn once into the cached base layer.
+   */
+  _drawRoads(ctx) {
+    const tiers = [
+      { data: MAJOR, width: 1.5, colour: 'rgba(255,236,190,0.95)' },
+      { data: PRIMARY, width: 1.1, colour: 'rgba(255,214,150,0.85)' },
+      { data: SECONDARY, width: 0.8, colour: 'rgba(230,196,150,0.7)' },
+    ];
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const tier of tiers) {
+      ctx.strokeStyle = tier.colour;
+      ctx.lineWidth = tier.width;
+      ctx.beginPath();
+      for (const poly of tier.data) {
+        if (poly.length < 2) continue;
+        ctx.moveTo(this.px(poly[0][0]), this.py(poly[0][1]));
+        for (let i = 1; i < poly.length; i++) {
+          ctx.lineTo(this.px(poly[i][0]), this.py(poly[i][1]));
+        }
+      }
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * The real lakes and reservoirs. Same data the terrain carves bowls for and
+   * the world pours discs into, so a blue patch on the map is a lake you can
+   * walk to.
+   */
+  _drawLakes(ctx) {
+    ctx.fillStyle = 'rgba(96,176,214,0.9)';
+    ctx.strokeStyle = 'rgba(150,214,240,0.75)';
+    ctx.lineWidth = 0.6;
+    for (const l of WATER_BODIES) {
+      const r = Math.max(1.2, this.kmToPx(l.r));
+      const x = this.px(l.lon);
+      const y = this.py(l.lat);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // ---------------------------------------------------------------- draw ----
