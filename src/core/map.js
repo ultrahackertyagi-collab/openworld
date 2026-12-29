@@ -160,21 +160,59 @@ export class MapScreen {
     ctx.stroke();
 
     // island chains
-    ctx.lineWidth = 1.1;
-    for (const ring of ISLANDS) {
-      ctx.beginPath();
-      for (let i = 0; i < ring.length; i++) {
-        const x = this.px(ring[i][0]);
-        const y = this.py(ring[i][1]);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.stroke();
-    }
+    this._drawIslands(ctx);
 
     this._base = off;
     return off;
+  }
+
+  /**
+   * The islands. They are filled, not just outlined, because the relief pass
+   * samples one height every 4 px and a coral atoll is under half a pixel wide
+   * at national scale - without this they would simply not exist on the map.
+   * Tiny rings also get a minimum drawn size, the way every atlas exaggerates
+   * small islands so you can find them.
+   */
+  _drawIslands(ctx) {
+    const MIN_PX = 2.2;
+    ctx.lineWidth = 1.1;
+    for (const ring of ISLANDS) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      const pts = [];
+      for (const p of ring) {
+        const x = this.px(p[0]);
+        const y = this.py(p[1]);
+        pts.push([x, y]);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const halfW = (maxX - minX) / 2;
+      const halfH = (maxY - minY) / 2;
+
+      // land colour for this island, so it is not just a line in the sea
+      const h = sampleHeight(ring[0][0], ring[0][1]);
+      const col = reliefColour(h, sampleRegion(ring[0][0], ring[0][1]));
+      ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+
+      if (Math.max(halfW, halfH) < MIN_PX) {
+        // too small to draw truthfully: exaggerate it to a visible dot
+        ctx.beginPath();
+        ctx.arc(cx, cy, MIN_PX, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // ------------------------------------------------------------ geography --

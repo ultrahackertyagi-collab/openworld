@@ -173,6 +173,11 @@ chahe tum 100 km door chali jao.
   asli shahar** ke location par ek deterministic cluster banta hai — density centre se
   door ghat-ti hai, aur size shahar ke tier par depend karta hai. Wahi shahar har baar
   waisa hi dikhta hai.
+- **Tapore (islands):** Lakshadweep ke 12 atoll aur Nicobar ke 11 chhote tapu asli
+  coordinates par banaye gaye. Pehle Lakshadweep sirf 1×1 km ke placeholder dots the,
+  jisse uski rajdhani Kavaratti Arabian Sea me 800 m neeche thi. Ab coral atoll flat
+  rakhe jaate hain (2-20 m) jabki bade Andaman/Nicobar ke tapu apni pahadiyon wale
+  relief me bane rehte hain.
 
 Map screen par bhi wahi sadakें aur jheelें draw hoti hain — jo map par neela hai, wahi
 jheel tum paas jaakar dekh sakte ho.
@@ -198,13 +203,14 @@ jheel tum paas jaakar dekh sakte ho.
 
 **Ho gaya:** poora India (3,214 × 2,933 km) asli outline aur elevation ke saath, 79 shahar,
 29 landmarks, 33 nadiya, 16 pahad ki ranges, 7 ghatsiyan, 46 jheel, 22 islands
-(Andaman + Lakshadweep), **asli OSM sadakें (14,164 polylines)**, **79 shaharों par
-buildings**, national map + fast travel, region naam HUD me, 8 biomes (Thar desert,
+(Andaman + Lakshadweep, saare 33 tapu dry land par), **asli OSM sadakें
+(14,164 polylines)**, **79 shaharों par buildings**, national map + fast travel,
+region naam HUD me, 8 biomes (Thar desert,
 Ladakh cold desert, Meghalaya rainforest, Gangetic plain, Deccan, Western Ghats, Himalaya,
 ocean), day/night cycle, third-person movement + sprint + jump + stamina + swimming,
 steep-slope sliding, 12 NPC villagers, crystal collection, 7-quest chain + endless mode,
 minimap, compass with crystal bearing, settings panel, touch controls, auto quality scaling,
-69 automated tests.
+72 automated tests.
 
 **Agle steps (priority order):**
 

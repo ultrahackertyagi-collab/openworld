@@ -16,6 +16,7 @@ import {
   moistureAt,
   snowLineAt,
   treeDensityAt,
+  isIndia,
 } from '../src/core/terrain.js';
 import { lonLatToWorld, worldToLonLat } from '../src/core/geo.js';
 import { CITIES, LANDMARKS } from '../src/data/india.js';
@@ -203,7 +204,8 @@ check('the islands get their own region, not a mainland coast', () => {
   // Port Blair is in the Andamans, Kavaratti in the Lakshadweep: neither is on
   // the Coromandel or the Malabar coast, and the old latitude-only rule said so
   assert.equal(regionAt(...coords(92.665, 11.615)), 'Andaman & Nicobar Islands');
-  assert.equal(regionAt(...coords(73.4, 10.57)), 'Lakshadweep Islands');
+  // 72.64 E is the real Kavaratti; 73.4 E is 78 km out in the Arabian Sea
+  assert.equal(regionAt(...coords(72.64, 10.57)), 'Lakshadweep Islands');
 });
 
 check('the eastern Himalaya is not called the Gangetic Plain', () => {
@@ -269,6 +271,70 @@ check('the world spans the real size of India', () => {
   assert.ok(widthKm > 2700 && widthKm < 3300, `width ${widthKm.toFixed(0)} km`);
   assert.ok(heightKm > 2900 && heightKm < 3600, `height ${heightKm.toFixed(0)} km`);
   console.log(`       ${widthKm.toFixed(0)} km east-west x ${heightKm.toFixed(0)} km north-south`);
+});
+
+console.log('\nwhole-country coverage');
+
+// The country is 3,000 km across, so "it works at the spawn" proves nothing.
+// These sweep the entire extent, because the world streams procedurally and a
+// hole anywhere would strand a player who walked there.
+check('the whole country generates valid terrain', () => {
+  let total = 0, nan = 0, land = 0;
+  let minH = Infinity, maxH = -Infinity;
+  const unlabelled = new Set();
+  for (let lat = 6.0; lat <= 37.2; lat += 0.5) {
+    for (let lon = 68.0; lon <= 97.5; lon += 0.5) {
+      const w = lonLatToWorld(lon, lat);
+      const h = heightAt(w.x, w.z);
+      total++;
+      if (!Number.isFinite(h)) { nan++; continue; }
+      minH = Math.min(minH, h);
+      maxH = Math.max(maxH, h);
+      if (h > 0) land++;
+      if (isIndia(lon, lat)) {
+        const r = regionAt(w.x, w.z);
+        if (!r || r === 'Unknown') unlabelled.add(r);
+      }
+    }
+  }
+  assert.equal(nan, 0, `${nan} NaN samples across the country`);
+  assert.equal(unlabelled.size, 0, `unlabelled regions inside India: ${[...unlabelled]}`);
+  assert.ok(land / total > 0.5, `only ${(land / total * 100).toFixed(0)}% land`);
+  assert.ok(minH < -1000, `sea floor never gets deep: ${minH}`);
+  assert.ok(maxH > 7000, `no real mountain height: ${maxH}`);
+  console.log(`       ${total} samples, ${(land / total * 100).toFixed(0)}% land, ${minH.toFixed(0)}..${maxH.toFixed(0)} m`);
+});
+
+check('every island is dry land, not a dot in the sea', () => {
+  // Lakshadweep used to be eleven 1x1 km placeholder dots, so its capital sat
+  // 800 m under the Arabian Sea. These are the real atolls and islets.
+  const islands = [
+    ['Kavaratti', 72.64, 10.57], ['Minicoy', 73.05, 8.27], ['Agatti', 72.18, 10.82],
+    ['Bangaram', 72.98, 10.94], ['Kalpeni', 73.00, 10.10], ['Andrott', 72.83, 10.83],
+    ['Amini', 72.78, 11.22], ['Kadmat', 72.78, 11.68], ['Chetlat', 72.02, 11.68],
+    ['Kiltan', 73.00, 11.48], ['Bitra', 72.85, 11.60], ['Cheriyam', 73.00, 11.90],
+    ['Car Nicobar', 92.75, 9.15], ['Chowra', 93.02, 8.43], ['Teressa', 93.35, 8.60],
+    ['Nancowry', 93.52, 7.90], ['Camorta', 93.50, 8.00], ['Katchal', 93.40, 7.90],
+    ['Great Nicobar', 93.80, 7.00], ['Port Blair', 92.716, 11.625],
+  ];
+  for (const [name, lon, lat] of islands) {
+    const w = lonLatToWorld(lon, lat);
+    const h = heightAt(w.x, w.z);
+    assert.ok(h > 1, `${name} is underwater (h=${h.toFixed(0)})`);
+    assert.ok(isIndia(lon, lat), `${name} is not inside India's outline`);
+  }
+  console.log(`       ${islands.length} islands all above water`);
+});
+
+check('coral atolls are flat but the big Andaman islands keep their hills', () => {
+  // A 4 km atoll stands a few metres above the sea; a 50 km volcanic island
+  // does not. Flattening both would make the Andamans look like the Maldives.
+  const atoll = lonLatToWorld(72.64, 10.57);      // Kavaratti
+  const big = lonLatToWorld(92.95, 13.25);        // North Andaman
+  const a = heightAt(atoll.x, atoll.z);
+  const b = heightAt(big.x, big.z);
+  assert.ok(a > 1 && a < 20, `Kavaratti should be a low atoll, got ${a.toFixed(0)} m`);
+  assert.ok(b > a, `North Andaman (${b.toFixed(0)} m) should out-top the atoll (${a.toFixed(0)} m)`);
 });
 
 console.log('\nperformance');

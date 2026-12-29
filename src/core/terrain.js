@@ -239,7 +239,7 @@ const ghatsCrestLon = (lat) => 73.6 + (20 - lat) * 0.32;
 const _ll = { lon: 0, lat: 0 };
 
 /** Land elevation in metres. `coastKm` must already be known. */
-function landElevation(lon, lat, coastKm) {
+function landElevation(lon, lat, coastKm, coastMeta) {
   // 2. rolling base
   let h = 160 + 300 * fbm2(lon * 0.055, lat * 0.055, 4, 101);
 
@@ -327,6 +327,17 @@ function landElevation(lon, lat, coastKm) {
     h = lerp(h, -2 + h * 0.08, smoothstep(45, 0, coastKm));
   }
 
+  // 6b. small islands are flat. A coral atoll stands 2-4 m above the sea, and
+  //     the continental rolling base means nothing on a 4 km island. The big
+  //     Andaman and Nicobar islands are hilly, so only the small ones flatten:
+  //     the further you are from the nearest shore, the more relief survives.
+  if (coastMeta === 'island') {
+    const flat = smoothstep(14, 0, coastKm);
+    if (flat > 0) {
+      h = lerp(h, 3 + 6 * fbm2(lon * 2.5, lat * 2.5, 2, 913), flat * 0.95);
+    }
+  }
+
   // 7. detail, scaled by relief so plains stay flat and mountains stay craggy
   const relief = clamp(h / 1400, 0.08, 1);
   h += (fbm2(lon * 0.9, lat * 0.9, 3, 909) - 0.5) * 34 * relief;
@@ -393,8 +404,11 @@ export function heightAt(x, z) {
   const lon = _ll.lon;
   const lat = _ll.lat;
 
-  const coastKm = coastField.nearest(kmX(lon), kmY(lat)).dist;
-  return onLandAt(lon, lat) ? landElevation(lon, lat, coastKm) : seaElevation(lon, lat, coastKm);
+  const near = coastField.nearest(kmX(lon), kmY(lat));
+  const coastKm = near.dist;
+  return onLandAt(lon, lat)
+    ? landElevation(lon, lat, coastKm, near.meta)
+    : seaElevation(lon, lat, coastKm);
 }
 
 // ---------------------------------------------------------------------------
@@ -565,9 +579,12 @@ export function sampleAt(x, z, outColor) {
   const lon = _ll.lon;
   const lat = _ll.lat;
 
-  const coastKm = coastField.nearest(kmX(lon), kmY(lat)).dist;
+  const near = coastField.nearest(kmX(lon), kmY(lat));
+  const coastKm = near.dist;
   const land = onLandAt(lon, lat);
-  const h = land ? landElevation(lon, lat, coastKm) : seaElevation(lon, lat, coastKm);
+  const h = land
+    ? landElevation(lon, lat, coastKm, near.meta)
+    : seaElevation(lon, lat, coastKm);
   colorAt(x, z, h, outColor, coastKm, land ? moistureAtLonLat(lon, lat, coastKm) : 0);
   return h;
 }

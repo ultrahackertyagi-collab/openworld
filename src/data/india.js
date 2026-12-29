@@ -483,8 +483,8 @@ export const CITIES = [
   { name: 'Kochi', state: 'Kerala', lon: 76.26, lat: 9.93, tier: 2 },
   { name: 'Thiruvananthapuram', state: 'Kerala', lon: 76.94, lat: 8.52, tier: 2 },
   { name: 'Kozhikode', state: 'Kerala', lon: 75.78, lat: 11.26, tier: 3 },
-  { name: 'Port Blair', state: 'Andaman & Nicobar', lon: 92.665, lat: 11.615, tier: 3 },
-  { name: 'Kavaratti', state: 'Lakshadweep', lon: 73.400, lat: 10.570, tier: 3 },
+  { name: 'Port Blair', state: 'Andaman & Nicobar', lon: 92.716, lat: 11.625, tier: 3 },
+  { name: 'Kavaratti', state: 'Lakshadweep', lon: 72.640, lat: 10.570, tier: 3 },
 ];
 
 // ---------------------------------------------------------------------------
