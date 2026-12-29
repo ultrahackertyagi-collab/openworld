@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/world.test.mjs && node tests/india.test.mjs && node tests/map.test.mjs",
+    "test": "node tests/world.test.mjs && node tests/india.test.mjs && node tests/map.test.mjs && node tests/vehicle.test.mjs",
     "test:headless": "node tests/headless.test.mjs",
     "test:all": "npm test && npm run test:headless"
   },

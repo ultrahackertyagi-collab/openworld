@@ -22,6 +22,15 @@ export class Input {
     this.sprint = false;
     this.sensitivity = 1;
 
+    // --- vehicle controls -------------------------------------------------
+    /** Edge-triggered: set on keydown, cleared by consumeInteract(). */
+    this.interact = false;
+    this.interactPressed = false;
+    /** Space while driving: brake on the ground, climb in the air. */
+    this.brake = false;
+    /** -1..1 vertical input for aircraft. */
+    this.lift = 0;
+
     this.isTouch = window.matchMedia('(pointer: coarse)').matches;
     this.pointerLocked = false;
 
@@ -46,19 +55,31 @@ export class Input {
         e.preventDefault();
       }
       if (k === 'shift') this.sprint = true;
+      if (k === 'e') {
+        this.interact = true;
+        this.interactPressed = true;
+      }
+      if (k === ' ') this.brake = true;
     });
 
     window.addEventListener('keyup', (e) => {
       const k = e.key.toLowerCase();
       this.keys.delete(k);
-      if (k === ' ') this.jump = false;
+      if (k === ' ') {
+        this.jump = false;
+        this.brake = false;
+      }
       if (k === 'shift') this.sprint = false;
+      if (k === 'e') this.interact = false;
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.jump = false;
       this.sprint = false;
+      this.brake = false;
+      this.interact = false;
+      this.lift = 0;
       this.moveX = this.moveY = 0;
     });
 
@@ -152,6 +173,8 @@ export class Input {
 
   /** Keyboard axes, merged with the touch joystick. */
   pollKeyboard() {
+    // vertical axis for aircraft: space climbs, shift descends
+    this.lift = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('shift') ? 1 : 0);
     let x = 0;
     let y = 0;
     const k = this.keys;
@@ -186,5 +209,22 @@ export class Input {
 
   setSprint(v) {
     this.sprint = v;
+  }
+
+  /** On-screen button for enter/exit. */
+  setInteract(v) {
+    if (v) {
+      this.interact = true;
+      this.interactPressed = true;
+    } else {
+      this.interact = false;
+    }
+  }
+
+  /** Read and clear the edge-triggered interact press. */
+  consumeInteract() {
+    const v = this.interactPressed;
+    this.interactPressed = false;
+    return v;
   }
 }

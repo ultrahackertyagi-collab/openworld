@@ -8,6 +8,14 @@
 
 import { heightAt, colorAt, biomeAt, WATER_LEVEL } from './terrain.js';
 import { clamp } from './noise.js';
+import { AIR_KINDS, WATER_KINDS } from './vehicleModels.js';
+
+/** One glyph per vehicle category, so the panel reads at a glance. */
+const CATEGORY_ICONS = {
+  animal: '🐂', bicycle: '🚲', motorcycle: '🏍️', auto: '🛺', car: '🚗',
+  bus: '🚌', truck: '🚚', tractor: '🚜', construction: '🚧', train: '🚆',
+  water: '⛴️', airplane: '✈️', helicopter: '🚁', rocket: '🚀',
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,6 +59,13 @@ export class Hud {
       pauseBtn: $('pause-btn'),
       resumeBtn: $('resume-btn'),
       hint: $('hint'),
+      vehPanel: $('vehicle-panel'),
+      vehIcon: $('veh-icon'),
+      vehName: $('veh-name'),
+      vehSpeed: $('veh-speed'),
+      vehFuelFill: $('veh-fuel-fill'),
+      vehFuelLabel: $('veh-fuel-label'),
+      vehKeys: $('veh-keys'),
       touchControls: $('touch-controls'),
       joyBase: $('joy-base'),
       joyKnob: $('joy-knob'),
@@ -392,6 +407,60 @@ export class Hud {
     const kx = (dx / len) * cl;
     const ky = (dy / len) * cl;
     knob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+  }
+
+  /**
+   * Show or hide the driving panel.
+   *
+   * `vehicle` is the roster record (or null when on foot). `fuelFraction` of
+   * -1 means the machine has no tank (bicycle, bullock cart, electric), in
+   * which case the fuel row is hidden rather than showing an empty bar.
+   */
+  setVehicle(vehicle, speedKmh = 0, fuelFraction = -1) {
+    const el = this.el;
+    if (!el.vehPanel) return;
+    if (!vehicle) {
+      el.vehPanel.hidden = true;
+      return;
+    }
+    el.vehPanel.hidden = false;
+    const icon = CATEGORY_ICONS[vehicle.cat] || '🚗';
+    if (el.vehIcon.textContent !== icon) el.vehIcon.textContent = icon;
+    if (el.vehName.textContent !== vehicle.name) el.vehName.textContent = vehicle.name;
+    el.vehSpeed.textContent = String(Math.round(speedKmh));
+
+    if (fuelFraction >= 0) {
+      el.vehFuelFill.parentElement.hidden = false;
+      el.vehFuelFill.style.width = `${Math.round(fuelFraction * 100)}%`;
+      el.vehFuelLabel.textContent = `Fuel ${Math.round(fuelFraction * 100)}%`;
+    } else {
+      el.vehFuelFill.parentElement.hidden = true;
+      el.vehFuelLabel.textContent = '';
+    }
+
+    const domain = vehicle.kind;
+    el.vehKeys.textContent = AIR_KINDS.has(domain)
+      ? 'W/S · A/D · Space ooncha · Shift neeche · E se utaro'
+      : WATER_KINDS.has(domain)
+        ? 'W/S · A/D · E se utaro'
+        : 'W/S · A/D · Space brake · E se utaro';
+  }
+
+  /** "E dabao" style prompt shown when standing next to a vehicle. */
+  setVehiclePrompt(text) {
+    const el = this.el;
+    if (!el.vehPanel) return;
+    if (!text) {
+      el.vehPanel.hidden = true;
+      return;
+    }
+    el.vehPanel.hidden = false;
+    el.vehIcon.textContent = '🔑';
+    el.vehName.textContent = text;
+    el.vehSpeed.textContent = '';
+    el.vehFuelFill.parentElement.hidden = true;
+    el.vehFuelLabel.textContent = '';
+    el.vehKeys.textContent = '';
   }
 
   showHint(text, ms = 6000) {

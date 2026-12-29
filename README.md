@@ -199,6 +199,47 @@ jheel tum paas jaakar dekh sakte ho.
 
 ---
 
+## Gaadiyan: bullock cart se rocket tak
+
+India ka poora transport spectrum game me hai — **1,511 asli machine**, 14 category me.
+Har entry me asli brand aur model ka naam hai, aur har category ka apna 3D silhouette.
+
+| Category | Kitne | Kya kya |
+|---|---|---|
+| Animal & hand drawn | 22 | Bullock cart, camel cart, tonga, thela, rehri, hand rickshaw, cycle rickshaw, e-rickshaw, elephant/horse/mule |
+| Bicycle | 24 | Roadster, mountain, city, folding, cargo, tandem, kids, tricycle, e-bicycle, fixed gear |
+| Motorcycle & scooter | 268 | Splendor, Pulsar, Apache, Bullet, Himalayan, Activa, Jupiter, Vespa, Hayabusa, Harley, Ducati, BMW, KTM, Triumph, Ola, Ather |
+| Auto-rickshaw & 3-wheeler | 34 | Bajaj RE, Piaggio Ape, TVS King, Mahindra Alfa, Chota Hathi, cargo tri, e-rickshaw |
+| Car | 371 | Maruti, Tata, Mahindra, Hyundai, Toyota, Honda, Kia, Skoda, VW, MG, Mercedes, BMW, Audi, Porsche, Rolls-Royce, Ferrari, Lamborghini, Ambassador, Padmini |
+| Bus | 94 | DTC, BEST, BMTC, Volvo, Scania, Mercedes, sleeper coach, school bus, mini bus, electric bus |
+| Truck & goods carrier | 137 | Tata Ace/407/Prima/Signa, Ashok Leyland, Eicher, BharatBenz, Mahindra Blazo, tipper, tanker, dumper, trailer |
+| Tractor & farm | 84 | 2WD, 4WD, mini tractor, power tiller, combine harvester, rotavator, plough |
+| Construction | 112 | JCB, excavator, bulldozer, wheel loader, pick-n-carry, crane, road roller, paver, concrete mixer, forklift, telehandler |
+| Train | 80 | WAP-5, WAP-7, WAG-9, WAG-12, WDM-3A, LHB coach, Vande Bharat, Tejas, Humsafar, metro, tram, toy train, steam |
+| Water | 66 | Country boat, ferry, catamaran, houseboat, trawler, cargo ship, cruise ship, naval vessel, jet ski, yacht |
+| Airplane | 85 | Cessna, Piper, ATR, A320, B737, business jet, cargo plane, Tejas, Su-30, Rafale, drone, glider, hot air balloon |
+| Helicopter | 50 | Bell 407, Robinson R44, HAL Dhruv, Apache, Chinook, Mi-17, Chetak, Leonardo |
+| Rocket & spacecraft | 84 | SLV, ASLV, PSLV, GSLV Mk II, LVM3, SSLV, RLV-TD, Gaganyaan, Chandrayaan, Mangalyaan, satellite, rover |
+
+**Kaise banaya gaya hai**
+
+- `src/data/vehicles.js` — poora roster. Compact format (brand + model list) jo load
+  par expand hota hai, taaki 1,511 entries ek readable file me rahein.
+- `src/core/vehicleModels.js` — **123 silhouette recipes**. Ek recipe ek shape family
+  hai: ek hatchback recipe 371 cars ko serve karti hai, ek motorcycle recipe 268 bikes ko.
+  Har recipe merged geometry + baked vertex colours emit karti hai, yaani **ek vehicle =
+  ek draw call**, koi texture nahi.
+- `src/core/vehicle.js` — physics. Har kind ek *domain* me hai (ground / air / water /
+  rail / display) aur ek performance envelope me. Envelope `tier` se scale hota hai,
+  isliye roster me nayi gaadi add karne par uska sahi behaviour free me mil jaata hai.
+- `roadFactorAt()` — asli OSM highway network par gaadi tez chalta hai, khet me dheemi.
+
+**Kaise chalate hain**
+
+`E` dabao — paas ki gaadi me jao. `W/S` speed, `A/D` mud. `Space` brake (hawa me
+ooncha), `Shift` hawa me neeche. `E` dobara — bahar aao. Fuel khatam ho jaye to gaadi
+ruk jaati hai; shahar me automatic bhar jaati hai. Phone par 🔑 button.
+
 ## Abhi kya hai, kya baaki
 
 **Ho gaya:** poora India (3,214 × 2,933 km) asli outline aur elevation ke saath, 79 shahar,
@@ -210,18 +251,17 @@ Ladakh cold desert, Meghalaya rainforest, Gangetic plain, Deccan, Western Ghats,
 ocean), day/night cycle, third-person movement + sprint + jump + stamina + swimming,
 steep-slope sliding, 12 NPC villagers, crystal collection, 7-quest chain + endless mode,
 minimap, compass with crystal bearing, settings panel, touch controls, auto quality scaling,
-72 automated tests.
+**1,511 asli gaadiyan (bullock cart se rocket tak, 14 category)**, 97 automated tests.
 
 **Agle steps (priority order):**
 
 1. **State-level boundaries** — naksha par 36 states/UTs ke naam aur borders
-2. **Vehicles** — ek cycle/bike; 3,200 km India me speed ka feel sabse zyada missing hai
-3. **Weather** — baarish + fog banks, aur monsoon ka asli season (moisture data already hai)
-4. **Animals** — Computer-controlled deer/birds, NPC system ko reuse karke
-5. **Crafting + inventory** — crystal se cheezein banao
-6. **Save/load** — `localStorage` me collected crystals + position
-7. **Sound** — procedural WebAudio (koi mp3 download nahi)
-8. **Unity/Godot port** — agar visuals ka next level chahiye, toh yehi architecture
+2. **Weather** — baarish + fog banks, aur monsoon ka asli season (moisture data already hai)
+3. **Animals** — Computer-controlled deer/birds, NPC system ko reuse karke
+4. **Crafting + inventory** — crystal se cheezein banao
+5. **Save/load** — `localStorage` me collected crystals + position
+6. **Sound** — procedural WebAudio (koi mp3 download nahi)
+7. **Unity/Godot port** — agar visuals ka next level chahiye, toh yehi architecture
    (chunk streaming + `heightAt` + instancing) wahi rahegi
 
 ---

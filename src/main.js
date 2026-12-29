@@ -14,6 +14,7 @@ import { Player } from './core/player.js';
 import { QuestSystem } from './core/quests.js';
 import { Sky } from './core/sky.js';
 import { NpcSystem } from './core/npc.js';
+import { VehicleSystem } from './core/vehicle.js';
 import { createMaterials, buildBlobShadow } from './core/props.js';
 import { World, QUALITY_LEVELS } from './core/world.js';
 import { findSpawn, heightAt, regionAt, nearestCity, nearestLandmark } from './core/terrain.js';
@@ -93,6 +94,11 @@ class Game {
     this.quests = new QuestSystem();
     this.npcs = new NpcSystem(this.scene, 12);
 
+    // Every vehicle in the roster is simulated through this one system: it
+    // spawns a ring of machines around the player, takes input for whichever
+    // one is being driven, and keeps the rest parked where they belong.
+    this.vehicles = new VehicleSystem(this.scene);
+
     // Cheap contact shadows: one textured quad under each character. Real
     // shadow maps are far too expensive for a streamed world on a phone.
     const blob = buildBlobShadow();
@@ -164,6 +170,10 @@ class Game {
       el.addEventListener('pointerleave', up);
     };
     press(jump, () => this.input.setJump(true), () => this.input.setJump(false));
+    const vehicleBtn = document.getElementById('btn-vehicle');
+    if (vehicleBtn) {
+      press(vehicleBtn, () => this.input.setInteract(true), () => this.input.setInteract(false));
+    }
     press(sprint, () => this.input.setSprint(true), () => this.input.setSprint(false));
 
     if (this.input.isTouch) {
@@ -374,8 +384,31 @@ class Game {
 
     this.input.pollKeyboard();
 
+    // E steps into the nearest machine, or out of the one you are in
+    if (this.input.consumeInteract()) this._toggleVehicle();
+
+    const driving = !!this.vehicles.active;
+    if (driving) {
+      // the vehicle owns the movement now, so keep the walker still
+      this.input.moveX = 0;
+      this.input.moveY = 0;
+    }
+
     // simulate
     this.player.update(dt);
+
+    this.vehicles.update(dt, { x: this.player.pos.x, z: this.player.pos.z }, this.input);
+
+    if (this.vehicles.active) {
+      // the rider is glued to the seat
+      const v = this.vehicles.active;
+      this.player.pos.set(v.x, v.y + Math.max(1.0, v.hgt * 0.42), v.z);
+      this.player.vel.set(0, 0, 0);
+      this.player.mesh.visible = false;
+    } else if (!this.player.mesh.visible) {
+      this.player.mesh.visible = true;
+    }
+
     const px = this.player.pos.x;
     const pz = this.player.pos.z;
 
@@ -402,12 +435,13 @@ class Game {
     this.camera.position.copy(this.player.cameraPosition);
     this.camera.lookAt(this.player.cameraTarget);
 
-    // blob shadow under the player
+    // blob shadow under the player (the vehicle has its own footprint, so the
+    // character shadow only makes sense on foot)
     const gY = heightAt(px, pz);
     const airGap = clamp01((this.player.pos.y - gY) / 6);
     this.playerBlob.position.set(px, gY + 0.04, pz);
     this.playerBlob.scale.setScalar(1 + airGap * 1.4);
-    this.playerBlob.material.opacity = 0.42 * (1 - airGap * 0.75);
+    this.playerBlob.material.opacity = driving ? 0 : 0.42 * (1 - airGap * 0.75);
 
     this._updateHud(dt);
     // measure with the real delta, not the clamped simulation delta
@@ -416,9 +450,54 @@ class Game {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * Enter the nearest vehicle, or get out of the one being driven.
+   *
+   * The system keeps a ring of parked machines around the player, so "nearest"
+   * is almost always a few metres away in a city and a long walk out in the
+   * desert — which is the point: transport is something you have to go find.
+   */
+  _toggleVehicle() {
+    if (this.vehicles.active) {
+      const out = this.vehicles.exit();
+      if (!out) return;
+      if (out.blocked) {
+        this.hud.toast('Hawa me se utar nahi sakte — pehle utarо', 'info', 2400);
+        return;
+      }
+      this.player.teleport(out.x, out.z);
+      this.player.mesh.visible = true;
+      this.hud.setVehicle(null);
+      this.hud.toast('Gaadi se utar gaye', 'info', 1600);
+      return;
+    }
+
+    // make sure there is something to get into before promising it
+    this.vehicles.refresh({ x: this.player.pos.x, z: this.player.pos.z });
+    const v = this.vehicles.enter(this.player.pos);
+    if (!v) {
+      this.hud.toast('Paas me koi gaadi nahi', 'info', 1600);
+      return;
+    }
+    // point the camera down the vehicle's nose
+    this.player.camYaw = v.yaw;
+    this.player.mesh.visible = false;
+    this.hud.setVehicle(v.spec, 0, this.vehicles.fuelFraction);
+    this.hud.toast(`${v.spec.name} — andar aa gaye`, 'good', 2400);
+  }
+
   _updateHud(dt) {
     const hud = this.hud;
     const state = this.player.state();
+
+    // driving panel, or the "press E" prompt when standing next to a machine
+    if (this.vehicles.active) {
+      const v = this.vehicles.active;
+      hud.setVehicle(v.spec, this.vehicles.speedKmh, this.vehicles.fuelFraction);
+    } else {
+      const near = this.vehicles.nearestDriveable(this.player.pos, 6);
+      hud.setVehiclePrompt(near ? `E — ${near.spec.name}` : null);
+    }
 
     // discovery does not need 60 Hz either
     this._discoverTimer = (this._discoverTimer || 0) - dt;

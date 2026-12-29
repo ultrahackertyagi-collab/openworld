@@ -743,6 +743,27 @@ export function regionAt(x, z, h = heightAt(x, z)) {
   return 'Central Highlands';
 }
 
+/**
+ * How good the driving surface is at a world position.
+ *
+ * Returns 1 on the national highway network, falling to 0 off-road. Vehicles
+ * use it for the road-speed bonus and for grip, so a truck on NH-44 behaves
+ * differently from the same truck crossing a paddy field.
+ *
+ * `roadField` is keyed in km (see the build above), so convert first.
+ */
+export function roadFactorAt(x, z) {
+  const ll = worldToLonLat(x, z);
+  const kx = kmX(ll.lon);
+  const ky = kmY(ll.lat);
+  const rd = roadField.nearest(kx, ky);
+  if (!rd) return 0;
+  const w = rd.meta ? rd.meta.w : 0.005;
+  // inside the carriageway: full bonus; fades out over 3x the road width
+  const t = smoothstep(w * 3.0, w * 0.8, rd.dist);
+  return t;
+}
+
 const _near = { name: '', distance: 0, kind: '' };
 
 /** Nearest city to a world position. */
